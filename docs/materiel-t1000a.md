@@ -217,6 +217,21 @@ Firmware debug avec la sonde de plateforme (branche `probe/sched`), protocole `.
   SHA-256 de 1 Ko **113 000 cycles** pour 68 909 instructions (**1,64 cycle/instruction**) ; boucle
   `subs`/`bne` 3 ou 5 cycles par tour selon l'alignement en Flash (cache XIP). Jumeau recalé (t1000a-twin d09cb8d).
 
+## BLE : indication « Service Changed » (SDK Goodix, 2026-11-27)
+
+Constat : après un passage release → debug, MeshCore Open ne lit plus contacts ni messages. Android garde en cache
+les poignées GATT d'un appareil lié, et la console GUS de la debug, enregistrée avant le service du compagnon (NUS),
+décale les poignées de NUS. Le bootloader Seeed n'informe pas les appareils liés après un flash.
+
+Mécanisme Goodix (`libble_sdk.a`, objet `ble_sdk_gatts_patch.o`, désassemblé) :
+- `ble_gatts_service_changed()` appelle `ble_bm_set_all_upgrade_flags_patch()`, qui relit en NVDS le bloc GATT de
+  190 octets de chaque liaison (étiquette `0x8000 | (3 × n° + 0x22)`), met son octet 7 (« mise à jour ») à 1 et le
+  réécrit : la marque survit aux redémarrages ;
+- à la connexion d'un appareil lié, `gatt_on_connection_func_patch()` → `gatt_recovery_cccd_patch()` voit la
+  marque, envoie l'indication Service Changed (`ble_gatts_noti_ind`) et l'efface ;
+- le DFU du SDK (`dfu_port.c`) appelle `ble_gatts_service_changed()` après une mise à jour ; le bootloader Seeed
+  non. La plateforme le fait donc au premier démarrage d'une nouvelle image (empreinte en NVDS, `NV_TAG_APP(0x3F01)`).
+
 ## Mise à jour par Bluetooth depuis un PC (validée sur le boîtier le 2026-11-12)
 
 Outil : `tools/t1000_ble.py` (Python + bleak, BlueZ). Le T1000-A n'a pas de port série.
