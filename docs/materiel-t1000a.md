@@ -90,6 +90,13 @@ production du T1000-A.
 
 La séquence d'initialisation est exactement celle du T1000-E (EN, VRTC_EN, RESET, SLEEP_INT, RTC_INT, RESETB).
 
+**Consommation en période de 10 min (relevés `power log`)** : le GNSS (≈ 15 mA allumé) est le premier poste réglable.
+À l'intérieur il obtient souvent une position 2D seulement ; le compagnon le laissait alors allumé jusqu'à la limite de
+la fenêtre (300 s) dans l'attente d'une 3D. Le 29/11 : allumé 16,9 % du temps sur 24 h (7-8 % le 22/11), délai médian
+72 s, 9 fenêtres sur 144 à 300 s, ≈ +1,4 mA. Depuis la rc.3 : fenêtre de 120 s au plus, attente d'une 3D limitée à
+30 s après une 2D ; le 03/12 : allumé 7,0 %, aucune fenêtre au-delà de 120 s. L'AG3335 envoie GSA à chaque époque
+(mode 1 sans position), **après** GGA : le mode de la GGA d'une époque n'est connu qu'au RMC qui suit.
+
 ### Divers
 
 | Fonction | Broche | Confiance |
