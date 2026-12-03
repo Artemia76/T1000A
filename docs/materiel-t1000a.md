@@ -90,6 +90,13 @@ production du T1000-A.
 
 La séquence d'initialisation est exactement celle du T1000-E (EN, VRTC_EN, RESET, SLEEP_INT, RTC_INT, RESETB).
 
+**Consommation en période de 10 min (relevés `power log`)** : le GNSS (≈ 15 mA allumé) est le premier poste réglable.
+À l'intérieur il obtient souvent une position 2D seulement ; le compagnon le laissait alors allumé jusqu'à la limite de
+la fenêtre (300 s) dans l'attente d'une 3D. Le 29/11 : allumé 16,9 % du temps sur 24 h (7-8 % le 22/11), délai médian
+72 s, 9 fenêtres sur 144 à 300 s, ≈ +1,4 mA. Depuis la rc.3 : fenêtre de 120 s au plus, attente d'une 3D limitée à
+30 s après une 2D ; le 03/12 : allumé 7,0 %, aucune fenêtre au-delà de 120 s. L'AG3335 envoie GSA à chaque époque
+(mode 1 sans position), **après** GGA : le mode de la GGA d'une époque n'est connu qu'au RMC qui suit.
+
 ### Divers
 
 | Fonction | Broche | Confiance |
@@ -216,6 +223,21 @@ Firmware debug avec la sonde de plateforme (branche `probe/sched`), protocole `.
   **101 cycles** (1,6 µs, dont ≈ 57 pour les accès AON), `millis()` 124 ; lecture AON `TIMER_VAL` ≈ 10 cycles ;
   SHA-256 de 1 Ko **113 000 cycles** pour 68 909 instructions (**1,64 cycle/instruction**) ; boucle
   `subs`/`bne` 3 ou 5 cycles par tour selon l'alignement en Flash (cache XIP). Jumeau recalé (t1000a-twin d09cb8d).
+
+## BLE : indication « Service Changed » (SDK Goodix, 2026-11-27)
+
+Constat : après un passage release → debug, MeshCore Open ne lit plus contacts ni messages. Android garde en cache
+les poignées GATT d'un appareil lié, et la console GUS de la debug, enregistrée avant le service du compagnon (NUS),
+décale les poignées de NUS. Le bootloader Seeed n'informe pas les appareils liés après un flash.
+
+Mécanisme Goodix (`libble_sdk.a`, objet `ble_sdk_gatts_patch.o`, désassemblé) :
+- `ble_gatts_service_changed()` appelle `ble_bm_set_all_upgrade_flags_patch()`, qui relit en NVDS le bloc GATT de
+  190 octets de chaque liaison (étiquette `0x8000 | (3 × n° + 0x22)`), met son octet 7 (« mise à jour ») à 1 et le
+  réécrit : la marque survit aux redémarrages ;
+- à la connexion d'un appareil lié, `gatt_on_connection_func_patch()` → `gatt_recovery_cccd_patch()` voit la
+  marque, envoie l'indication Service Changed (`ble_gatts_noti_ind`) et l'efface ;
+- le DFU du SDK (`dfu_port.c`) appelle `ble_gatts_service_changed()` après une mise à jour ; le bootloader Seeed
+  non. La plateforme le fait donc au premier démarrage d'une nouvelle image (empreinte en NVDS, `NV_TAG_APP(0x3F01)`).
 
 ## Mise à jour par Bluetooth depuis un PC (validée sur le boîtier le 2026-11-12)
 
